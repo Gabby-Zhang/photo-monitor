@@ -7,13 +7,7 @@ from playwright_stealth import Stealth
 import photo_library_monitor as plm
 
 B = "https://multimedia.europarl.europa.eu/en/search?tab=photos&orderBy=newest&page=1"
-VARIANTS = {
-    "monitor (person+photoType=25)": B + "&person=14399&photoType=25&q=",
-    "person only":                  B + "&person=14399&q=",
-    "q=sejourne":                   B + "&q=sejourne",
-    "q=Séjourné":                   B + "&q=S%C3%A9journ%C3%A9",
-    "newest unfiltered":            B + "&q=",
-}
+VARIANTS = {}
 
 async def grab(page, url):
     hold = {}
@@ -43,9 +37,10 @@ async def main():
         await Stealth().apply_stealth_async(page)
         import logging; logging.basicConfig(level=logging.INFO)
         res = await plm.scrape_ep_multimedia(page, 14399)
-        for it in res[:5]:
+        res = [it for it in res if it["url"].endswith(("EP-215706F","EP-211803A"))]
+        for it in res:
             print("   ", it["date"], it["id"], it["title"][:90], it["url"])
-        for it in res[:2]:
+        for it in res:
             r = await page.goto(it["url"], timeout=30000, wait_until="domcontentloaded")
             await asyncio.sleep(3)
             print("OPEN", r.status if r else None, page.url, "|", await page.title())
