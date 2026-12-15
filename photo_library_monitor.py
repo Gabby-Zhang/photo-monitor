@@ -711,17 +711,50 @@ async def scrape_ep_multimedia(page: Page, person_id: int) -> list[dict]:
                   .get("photosets", {})
                   .get("content", [])
             )
+            albums: dict[str, dict] = {}   # album id -> {"title", "date"}
             for item in photosets[:60]:  # one entry per event; plenary days produce many
                 bid = item.get("mediaBusinessId", "")   # album id, e.g. EP-208082A
-                if not bid:
+                if bid and bid not in albums:
+                    albums[bid] = {"title": item.get("title", bid),
+                                   "date": item.get("mediaDate", "")[:10]}
+
+            # The album-level person index lags the photo-level one: on 2026-12-15
+            # the plenary album EP-215706F (Circular Economy Act) had photos tagged
+            # with him in results.photos for hours while results.photosets still
+            # stopped at October → no alert. So also derive albums from the tagged
+            # photos (id 20261215_EP-215706F_AR2_PBU_065 → album EP-215706F). Same
+            # make_id as above, so once the album shows up in photosets too it is
+            # already in seen and is not pushed again.
+            photos = (
+                nd.get("pageProps", {})
+                  .get("results", {})
+                  .get("photos", {})
+                  .get("content", [])
+            )
+            from_photos: dict[str, list[str]] = {}
+            for ph in photos:
+                m = re.search(r"(EP-\d+[A-Z]*)", ph.get("mediaBusinessId", ""))
+                if not m:
                     continue
-                title = item.get("title", bid)
-                url   = f"{EP_BASE}/en/photoset/{_ep_slug(title)}_{bid}"
+                bid = m.group(1)
+                if bid in albums:
+                    continue
+                from_photos.setdefault(bid, []).append(ph.get("title") or "")
+                albums.setdefault(bid, {"title": "", "date": ph.get("mediaDate", "")[:10]})
+            for bid, titles in from_photos.items():
+                # photo titles vary in punctuation ("2026.- Presentation" vs
+                # "2026 - Presentation"); _ep_slug collapses both the same way
+                albums[bid]["title"] = max(set(titles), key=titles.count) or bid
+            if from_photos:
+                log.info(f"  EP Multimedia: {len(from_photos)} album(s) only found via tagged photos: "
+                         + ", ".join(from_photos))
+
+            for bid, a in albums.items():
                 results.append({
                     "id":    make_id("ep_multimedia", bid),
-                    "title": title,
-                    "url":   url,
-                    "date":  item.get("mediaDate", "")[:10],  # YYYY-MM-DD, for backlog filtering
+                    "title": a["title"],
+                    "url":   f"{EP_BASE}/en/photoset/{_ep_slug(a['title'])}_{bid}",
+                    "date":  a["date"],  # YYYY-MM-DD, for backlog filtering
                 })
         else:
             log.warning("EP Multimedia: no _next/data captured")
