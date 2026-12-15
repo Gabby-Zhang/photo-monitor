@@ -10,5 +10,14 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
-      - run: pip install playwright && python -m playwright install --with-deps chromium
-      - run: python scripts/zz_debug_ep.py
+      - run: |
+          pip install playwright playwright-stealth feedparser requests supabase
+          playwright install chromium
+          playwright install-deps chromium
+          sudo apt-get install -y xvfb
+      - run: |
+          Xvfb :99 -screen 0 1280x900x24 &
+          sleep 2
+          python scripts/zz_debug_ep.py
+        env:
+          DISPLAY: ':99'

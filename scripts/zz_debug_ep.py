@@ -1,6 +1,10 @@
 """Temporary probe: what does EP Multimedia search return today?"""
 import asyncio, json
+import sys, os
+sys.path.insert(0, os.getcwd())
 from playwright.async_api import async_playwright
+from playwright_stealth import Stealth
+import photo_library_monitor as plm
 
 B = "https://multimedia.europarl.europa.eu/en/search?tab=photos&orderBy=newest&page=1"
 VARIANTS = {
@@ -31,8 +35,15 @@ async def grab(page, url):
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch()
-        page = await b.new_page()
+        b = await p.chromium.launch(headless=False)   # same setup as run_checks()
+        ctx = await b.new_context(user_agent=plm.UA, locale="fr-FR",
+            extra_http_headers={"Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8"},
+            viewport={"width": 1280, "height": 900})
+        page = await ctx.new_page()
+        await Stealth().apply_stealth_async(page)
+        print("monitor's own scrape_ep_multimedia:")
+        for it in await plm.scrape_ep_multimedia(page, 14399):
+            print("   ", it["date"], it["title"][:110], it["url"])
         for name, url in VARIANTS.items():
             print(f"\n######## {name}\n{url}")
             d = await grab(page, url)
