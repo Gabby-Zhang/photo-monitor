@@ -41,24 +41,14 @@ async def main():
             viewport={"width": 1280, "height": 900})
         page = await ctx.new_page()
         await Stealth().apply_stealth_async(page)
-        print("monitor's own scrape_ep_multimedia:")
-        for it in await plm.scrape_ep_multimedia(page, 14399):
-            print("   ", it["date"], it["title"][:110], it["url"])
-        for name, url in VARIANTS.items():
-            print(f"\n######## {name}\n{url}")
-            d = await grab(page, url)
-            if not d:
-                print("  NO DATA; title:", await page.title()); continue
-            r = d.get("pageProps", {}).get("results", {})
-            for k in ("photosets", "photos"):
-                c = (r.get(k) or {}).get("content", []) or []
-                print(f"  -- {k}: {len(c)} (total {(r.get(k) or {}).get('totalElements')})")
-                for it in c[:12]:
-                    pers = [x.get("name") or x.get("label") or x for x in (it.get("persons") or [])][:4] if isinstance(it.get("persons"), list) else ""
-                    print(f"     {it.get('mediaDate','')[:16]} {it.get('mediaBusinessId')} | {(it.get('title') or '')[:100]} | {pers}")
-            if name == "newest unfiltered":
-                c = (r.get("photosets") or {}).get("content", []) or []
-                if c: print("  KEYS:", sorted(c[0].keys())); print(json.dumps(c[0], ensure_ascii=False)[:2500])
+        import logging; logging.basicConfig(level=logging.INFO)
+        res = await plm.scrape_ep_multimedia(page, 14399)
+        for it in res[:5]:
+            print("   ", it["date"], it["id"], it["title"][:90], it["url"])
+        for it in res[:2]:
+            r = await page.goto(it["url"], timeout=30000, wait_until="domcontentloaded")
+            await asyncio.sleep(3)
+            print("OPEN", r.status if r else None, page.url, "|", await page.title())
         await b.close()
 
 asyncio.run(main())
